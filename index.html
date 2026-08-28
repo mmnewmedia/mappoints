@@ -61,6 +61,7 @@
 
     const params = new URLSearchParams(window.location.search);
     const raw = params.get("points");
+    const header = params.get("header") || "";
     const notice = document.getElementById("notice");
     const points = [];
 
@@ -90,9 +91,8 @@
 
           const marker = L.marker([lat, lon]).addTo(map);
           marker.bindPopup(
-            label
-              ? `<strong>${escapeHtml(label)}</strong><br>${lat}, ${lon}`
-              : `${lat}, ${lon}`
+            `<strong>${escapeHtml(label || "Baustelle")}</strong>` +
+            (header ? `<br>${escapeHtml(header)}` : "")
           );
         }
       }
