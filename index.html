@@ -57,7 +57,7 @@
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
     }).addTo(map);
 
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(window.location.hash.substring(1));
 
     const raw = params.get("points");
     const header = params.get("header") || "Verkehrseinschränkung";
