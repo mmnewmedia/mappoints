@@ -43,13 +43,11 @@
   </style>
 </head>
 <body>
+
   <div id="map"></div>
   <div id="notice" class="notice" hidden></div>
 
-  <script
-    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
->
-  </script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
   <script>
     const map = L.map("map");
@@ -60,8 +58,10 @@
     }).addTo(map);
 
     const params = new URLSearchParams(window.location.search);
+
     const raw = params.get("points");
-    const header = params.get("header") || "";
+    const header = params.get("header") || "Verkehrseinschränkung";
+
     const notice = document.getElementById("notice");
     const points = [];
 
@@ -71,15 +71,13 @@
     }
 
     if (raw) {
-      const items = raw.split(";");
+      const items = JSON.parse(raw);
 
       for (const item of items) {
-        const parts = item.split(",");
-        if (parts.length < 2) continue;
-
-        const lat = Number(parts[0].trim());
-        const lon = Number(parts[1].trim());
-        const label = parts.slice(2).join(",").trim();
+        const lat = Number(item[0]);
+        const lon = Number(item[1]);
+        const label = item[2] || "";
+        const address = item[3] || "";
 
         if (
           Number.isFinite(lat) &&
@@ -90,10 +88,19 @@
           points.push([lat, lon]);
 
           const marker = L.marker([lat, lon]).addTo(map);
-          marker.bindPopup(
-            `<strong>${escapeHtml(label || "Baustelle")}</strong>` +
-            (header ? `<br>${escapeHtml(header)}` : "")
-          );
+
+          let popup =
+            `<strong>${escapeHtml(header)}</strong>`;
+
+          if (label) {
+            popup += `<br>${escapeHtml(label)}`;
+          }
+
+          if (address) {
+            popup += `<br>Standort: ${escapeHtml(address)}`;
+          }
+
+          marker.bindPopup(popup);
         }
       }
     }
@@ -109,13 +116,12 @@
       map.setView([54.0, 10.3], 7);
 
       showNotice(
-        'Keine gültigen Punkte übergeben.<br>' +
-        'Beispiel:<br><code>?points=54.0668,10.1524,Punkt%201;54.0734,10.2254,Punkt%202</code>'
+        'Keine gültigen Punkte übergeben.'
       );
     }
 
     function escapeHtml(value) {
-      return value.replace(/[&<>"']/g, char => ({
+      return String(value).replace(/[&<>"']/g, char => ({
         "&": "&amp;",
         "<": "&lt;",
         ">": "&gt;",
@@ -124,5 +130,6 @@
       })[char]);
     }
   </script>
+
 </body>
 </html>
