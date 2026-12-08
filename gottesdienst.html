@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gottesdienste auf der Karte</title>
+
+  <link rel="stylesheet"
+        href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+  <style>
+    html, body, #map {
+      height: 100%;
+      margin: 0;
+    }
+
+    body, .leaflet-popup-content {
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    .church-badge {
+      display: grid;
+      place-items: center;
+      box-sizing: border-box;
+      width: 34px;
+      height: 34px;
+      border: 2px solid white;
+      border-radius: 50%;
+      color: white;
+      box-shadow: 0 1px 5px rgba(0, 0, 0, 0.45);
+      font-size: 22px;
+      line-height: 1;
+    }
+
+    .church-popup {
+      font-size: 14px;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+    }
+
+    .church-popup strong {
+      display: block;
+      margin-bottom: 3px;
+      font-size: 15px;
+    }
+
+    .church-popup section + section {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid #ddd;
+    }
+
+    #notice {
+      position: absolute;
+      z-index: 1000;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: max-content;
+      max-width: calc(100% - 120px);
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: white;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div id="map" aria-label="Karte mit Gottesdiensten"></div>
+  <div id="notice" role="status" hidden></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // Pro Standort eine Farbe, von links nach rechts.
+    const MARKER_COLORS = [
+      "#763852", "#24678A", "#28734B", "#AB511A", "#674397",
+      "#007575", "#A03939", "#415D9B", "#716216", "#A23770",
+      "#486734", "#805030", "#525268", "#006E96", "#454545"
+    ];
+
+    const map = L.map("map");
+    const markers = L.layerGroup().addTo(map);
+    const notice = document.getElementById("notice");
+
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    }).addTo(map);
+
+    function createIcon(color) {
+      const badge = document.createElement("span");
+      badge.className = "church-badge";
+      badge.style.backgroundColor = color;
+      badge.textContent = "✝\uFE0E"; // Kreuz in Textdarstellung
+
+      return L.divIcon({
+        className: "church-marker",
+        html: badge,
+        iconSize: [34, 34],
+        iconAnchor: [17, 17],
+        popupAnchor: [0, -17]
+      });
+    }
+
+    function createPopup(entries) {
+      const popup = document.createElement("div");
+      popup.className = "church-popup";
+
+      for (const { title, line1, line2 } of entries) {
+        const section = document.createElement("section");
+        const heading = document.createElement("strong");
+        heading.textContent = title;
+        section.appendChild(heading);
+
+        for (const text of [line1, line2]) {
+          if (!text) continue;
+          const line = document.createElement("div");
+          line.textContent = text;
+          section.appendChild(line);
+        }
+
+        popup.appendChild(section);
+      }
+
+      return popup;
+    }
+
+    function readCoordinate(value, limit) {
+      if (typeof value !== "number" &&
+          !(typeof value === "string" && value.trim() !== "")) {
+        return NaN;
+      }
+
+      const number = Number(value);
+      return Number.isFinite(number) && Math.abs(number) <= limit
+        ? number
+        : NaN;
+    }
+
+    function showNotice(message) {
+      map.setView([51.1, 10.4], 6);
+      notice.textContent = message;
+      notice.hidden = false;
+    }
+
+    function renderMap() {
+      markers.clearLayers();
+      notice.hidden = true;
+
+      const params = new URLSearchParams(location.hash.slice(1));
+      const raw = params.get("points");
+
+      if (!raw) {
+        showNotice("Keine Gottesdienste übergeben.");
+        return;
+      }
+
+      let items;
+      try {
+        items = JSON.parse(raw);
+      } catch {
+        showNotice("Die übergebenen Kartendaten sind kein gültiges JSON.");
+        return;
+      }
+
+      if (!Array.isArray(items)) {
+        showNotice("Der Parameter points muss eine Liste von Punkten enthalten.");
+        return;
+      }
+
+      const locations = new Map();
+
+      for (const item of items) {
+        if (!Array.isArray(item)) continue;
+
+        const [rawLat, rawLon, title, line1, line2] = item;
+        const lat = readCoordinate(rawLat, 90);
+        const lon = readCoordinate(rawLon, 180);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+
+        const key = `${lat},${lon}`;
+
+        if (!locations.has(key)) {
+          const color = MARKER_COLORS[locations.size % MARKER_COLORS.length];
+          locations.set(key, { coords: [lat, lon], color, entries: [] });
+        }
+
+        locations.get(key).entries.push({
+          title: title || "Gottesdienst",
+          line1,
+          line2
+        });
+      }
+
+      if (locations.size === 0) {
+        showNotice("Keine gültigen Standorte gefunden.");
+        return;
+      }
+
+      const bounds = [];
+
+      for (const { coords, color, entries } of locations.values()) {
+        const marker = L.marker(coords, {
+          icon: createIcon(color),
+          title: entries[0].title
+        }).addTo(markers);
+
+        marker.getElement().setAttribute("aria-label", entries[0].title);
+        marker.bindPopup(createPopup(entries), { maxHeight: 250 });
+        bounds.push(coords);
+      }
+
+      if (bounds.length === 1) {
+        map.setView(bounds[0], 15);
+      } else {
+        map.fitBounds(bounds, { padding: [30, 30], maxZoom: 16 });
+      }
+    }
+
+    renderMap();
+    window.addEventListener("hashchange", renderMap);
+  </script>
+</body>
+</html>
