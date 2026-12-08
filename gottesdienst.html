@@ -206,7 +206,6 @@
           title: entries[0].title
         }).addTo(markers);
 
-        marker.getElement().setAttribute("aria-label", entries[0].title);
         marker.bindPopup(createPopup(entries), { maxHeight: 250 });
         bounds.push(coords);
       }
